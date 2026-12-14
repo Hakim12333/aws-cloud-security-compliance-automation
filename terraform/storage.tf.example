@@ -1,0 +1,222 @@
+
+# ==========================================
+# PRIMARY SECURITY LOGS BUCKET
+# ==========================================
+
+variable "project_log_bucket_name" {
+  description = "Globally unique name for the primary security log bucket"
+  type        = string
+}
+
+variable "project_access_log_bucket_name" {
+  description = "Globally unique name for the S3 access log destination bucket"
+  type        = string
+}
+
+resource "aws_s3_bucket" "logs" {
+  bucket = var.project_log_bucket_name
+
+  tags = {
+    Environment = "Lab"
+    Name        = "security-project-logs"
+  }
+}
+
+# Block all public access
+resource "aws_s3_bucket_public_access_block" "logs" {
+  bucket                  = aws_s3_bucket.logs.id
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+}
+
+# ==========================================
+# CUSTOMER-MANAGED KMS KEY
+# ==========================================
+
+resource "aws_kms_key" "logs" {
+  description             = "KMS key for AWS security project S3 and CloudTrail logs"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "EnableAccountAdministration"
+        Effect = "Allow"
+
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "AllowCloudTrailEncryption"
+        Effect = "Allow"
+
+        Principal = {
+          Service = "cloudtrail.amazonaws.com"
+        }
+
+        Action = [
+          "kms:GenerateDataKey*",
+          "kms:DescribeKey"
+        ]
+
+        Resource = "*"
+
+        Condition = {
+          StringLike = {
+            "kms:EncryptionContext:aws:cloudtrail:arn" = "arn:aws:cloudtrail:*:${data.aws_caller_identity.current.account_id}:trail/security-project-trail"
+          }
+        }
+      },
+      {
+        Sid    = "AllowAWSConfigEncryption"
+        Effect = "Allow"
+
+        Principal = {
+          Service = "config.amazonaws.com"
+        }
+
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+
+        Resource = "*"
+
+        Condition = {
+          StringEquals = {
+            "AWS:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "security-project-kms-key"
+    Environment = "Lab"
+  }
+}
+
+# Create KMS alias
+resource "aws_kms_alias" "logs" {
+  name          = "alias/security-project-logs"
+  target_key_id = aws_kms_key.logs.key_id
+}
+
+# ==========================================
+# PRIMARY BUCKET ENCRYPTION
+# ==========================================
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.logs.arn
+    }
+
+    bucket_key_enabled       = true
+    blocked_encryption_types = ["SSE-C"]
+  }
+}
+
+# Enable versioning
+resource "aws_s3_bucket_versioning" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# Primary bucket lifecycle
+resource "aws_s3_bucket_lifecycle_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  rule {
+    id     = "security-log-retention"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 90
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
+  }
+}
+
+# ==========================================
+# S3 ACCESS LOG DESTINATION BUCKET
+# ==========================================
+
+resource "aws_s3_bucket" "access_logs" {
+  bucket = var.project_access_log_bucket_name
+
+  tags = {
+    Environment = "Lab"
+    Name        = "security-project-access-logs"
+  }
+}
+
+# Block public access
+resource "aws_s3_bucket_public_access_block" "access_logs" {
+  bucket                  = aws_s3_bucket.access_logs.id
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+}
+
+# Enable ACL support for S3 log delivery
+resource "aws_s3_bucket_ownership_controls" "access_logs" {
+  bucket = aws_s3_bucket.access_logs.id
+
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+# Grant S3 log delivery permission
+resource "aws_s3_bucket_acl" "access_logs" {
+  depends_on = [
+    aws_s3_bucket_ownership_controls.access_logs,
+    aws_s3_bucket_public_access_block.access_logs
+  ]
+
+  bucket = aws_s3_bucket.access_logs.id
+  acl    = "log-delivery-write"
+}
+
+# Encrypt access logs using SSE-S3
+resource "aws_s3_bucket_server_side_encryption_configuration" "access_logs" {
+  bucket = aws_s3_bucket.access_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# Enable versioning for access logs
+resource "aws_s3_bucket_versioning" "access_logs" {
+  bucket = aws_s3_bucket.access_logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}

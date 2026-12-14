@@ -1,0 +1,87 @@
+
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SecurityMonitoringReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "cloudtrail:Describe*",
+        "cloudtrail:Get*",
+        "cloudtrail:List*",
+        "config:Describe*",
+        "config:Get*",
+        "config:List*",
+        "guardduty:Get*",
+        "guardduty:List*",
+        "securityhub:Describe*",
+        "securityhub:Get*",
+        "securityhub:List*",
+        "inspector2:BatchGet*",
+        "inspector2:Get*",
+        "inspector2:List*",
+        "macie2:Get*",
+        "macie2:List*",
+        "ec2:Describe*",
+        "iam:Get*",
+        "iam:List*",
+        "kms:Describe*",
+        "kms:Get*",
+        "kms:List*",
+        "logs:Describe*",
+        "logs:FilterLogEvents",
+        "logs:Get*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadProjectLogBuckets",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketVersioning",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetBucketLogging",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPublicAccessBlock"
+      ],
+      "Resource": [
+        "arn:aws:s3:::<PROJECT_LOG_BUCKET>",
+        "arn:aws:s3:::<PROJECT_ACCESS_LOG_BUCKET>"
+      ]
+    },
+    {
+      "Sid": "ReadProjectLogObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion"
+      ],
+      "Resource": [
+        "arn:aws:s3:::<PROJECT_LOG_BUCKET>/*",
+        "arn:aws:s3:::<PROJECT_ACCESS_LOG_BUCKET>/*"
+      ]
+    },
+    {
+      "Sid": "ManageProjectLogRetention",
+      "Effect": "Allow",
+      "Action": [
+        "logs:PutRetentionPolicy"
+      ],
+      "Resource": [
+        "arn:aws:logs:<AWS_REGION>:<ACCOUNT_ID>:log-group:/aws/cloudtrail/security-project-trail",
+        "arn:aws:logs:<AWS_REGION>:<ACCOUNT_ID>:log-group:/aws/ssm/automation/executeScript"
+      ]
+    },
+    {
+      "Sid": "UpdateSecurityFindings",
+      "Effect": "Allow",
+      "Action": [
+        "securityhub:BatchUpdateFindings"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

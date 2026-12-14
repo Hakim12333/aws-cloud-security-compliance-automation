@@ -1,0 +1,42 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Terraform variable files
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Python
+prowler-env/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Prowler reports
+output/
+
+# Credentials and secrets
+.env
+.env.*
+*.pem
+*.key
+credentials
+secrets/
+
+# macOS
+.DS_Store
+iam/cloud-security-operator-policy.json
+terraform/storage.tf
